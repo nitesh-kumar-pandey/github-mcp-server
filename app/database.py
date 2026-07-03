@@ -169,6 +169,28 @@ class OAuthAccessToken(Base):
     revoked = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     
+class OAuthClient(Base):
+    __tablename__ = "oauth_clients"
+
+    id = Column(Integer, primary_key=True)
+    client_id = Column(String(255), unique=True, index=True, nullable=False)
+    client_name = Column(String(512), nullable=True)
+    redirect_uris = Column(Text, nullable=False)
+    token_endpoint_auth_method = Column(String(50), default="none")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+def save_oauth_client(db, client_id, client_name, redirect_uris, token_endpoint_auth_method):
+    obj = OAuthClient(
+        client_id=client_id,
+        client_name=client_name,
+        redirect_uris=",".join(redirect_uris),
+        token_endpoint_auth_method=token_endpoint_auth_method,
+    )
+    db.add(obj)
+    db.flush()
+    return obj
+    
     
 # ---------------------------------------------------------------------------
 # OAuth helpers

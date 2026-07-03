@@ -33,6 +33,8 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
+from pydantic import BaseModel
+from typing import List, Optional
 
 from fastapi import Form
 from fastapi.responses import RedirectResponse
@@ -42,6 +44,7 @@ from app.database import (
     save_oauth_request,
     consume_oauth_code,
     save_oauth_access_token,
+    save_oauth_client,
 )
 
 from app.database import create_tables
@@ -355,6 +358,41 @@ def token(
         "expires_in": 8 * 60 * 60,
     }
 
+class RegisterRequest(BaseModel):
+    redirect_uris: List[str]
+    client_name: Optional[str] = None
+    token_endpoint_auth_method: str = "none"
+    grant_types: Optional[List[str]] = ["authorization_code"]
+    response_types: Optional[List[str]] = ["code"]
+
+
+@api.post("/register")
+def register_client(req: RegisterRequest):
+    if req.token_endpoint_auth_method != "none":
+        raise HTTPException(
+            status_code=400,
+            detail="Only token_endpoint_auth_method=none is supported",
+        )
+
+    client_id = secrets.token_urlsafe(32)
+
+    with get_db() as db:
+        save_oauth_client(
+            db=db,
+            client_id=client_id,
+            client_name=req.client_name,
+            redirect_uris=req.redirect_uris,
+            token_endpoint_auth_method=req.token_endpoint_auth_method,
+        )
+
+    return {
+        "client_id": client_id,
+        "client_id_issued_at": int(time.time()),
+        "redirect_uris": req.redirect_uris,
+        "grant_types": ["authorization_code"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+    }
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "stdio":

@@ -227,9 +227,14 @@ def on_startup():
 # Health
 # ---------------------------------------------------------------------------
 
-@api.get("/")
+from fastapi import Response
+
+@api.api_route("/", methods=["GET", "HEAD"])
 @limiter.limit("60/minute")
 def root(request: Request):
+    if request.method == "HEAD":
+        return Response(status_code=200)
+
     return {
         "service": settings.mcp_server_name,
         "version": settings.mcp_server_version,
@@ -238,7 +243,6 @@ def root(request: Request):
         "mcp_endpoint": "/mcp",
         "auth": "/auth/login",
     }
-
 
 @api.get("/health")
 def health():

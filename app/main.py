@@ -159,9 +159,17 @@ async def mcp_key_middleware(request: Request, call_next):
 
             print(f"MCP AUTH FAILED: {detail}", flush=True)
 
+            headers = {}
+
+            if status == 401:
+                headers["WWW-Authenticate"] = (
+                    'Bearer resource_metadata="https://github-mcp-server-2.onrender.com/.well-known/oauth-protected-resource"'
+                )
+
             return JSONResponse(
                 status_code=status,
-                content={"detail": detail}
+                content={"detail": detail},
+                headers=headers,
             )
 
         print(f"MCP LOGIN: {login}", flush=True)

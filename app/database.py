@@ -11,6 +11,15 @@ from contextlib import contextmanager
 from app.config import get_settings
 
 settings = get_settings()
+print("=" * 50)
+print("DATABASE_URL =", settings.database_url)
+print("=" * 50)
+
+import os
+
+print("Current Working Directory:", os.getcwd())
+print("DATABASE_URL from env:", os.getenv("DATABASE_URL"))
+print("DATABASE_URL from settings:", settings.database_url)
 
 # ---------------------------------------------------------------------------
 # Engine — PostgreSQL in production, SQLite for local dev
@@ -27,14 +36,17 @@ else:
         "pool_recycle": 300,
     }
 
-engine = create_engine(
-    settings.database_url,
-    connect_args=_connect_args,
-    echo=(settings.app_env == "development"),
-    pool_pre_ping=True,  # handles stale connections (important for PG)
-    **_pool_kwargs,
-)
+DATABASE_URL = settings.database_url  # ✅ FIXED (correct attribute)
 
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    connect_args=_connect_args,
+    **_pool_kwargs
+)
+print("=" * 50)
+print("SQLAlchemy Engine:", engine.url)
+print("=" * 50)
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
@@ -121,23 +133,45 @@ class OAuthRequest(Base):
     __tablename__ = "oauth_requests"
 
     id = Column(Integer, primary_key=True)
-
-    request_id = Column(String, unique=True, index=True)
-
-    client_id = Column(String)
-
-    redirect_uri = Column(String)
-
-    state = Column(String)
-
-    code_challenge = Column(String)
-
-    code_challenge_method = Column(String)
-
+    request_id = Column(String(255), unique=True, index=True, nullable=False)
+    client_id = Column(String(512), nullable=False)
+    redirect_uri = Column(Text, nullable=False)
+    state = Column(String(512), nullable=True)
+    code_challenge = Column(String(512), nullable=False)
+    code_challenge_method = Column(String(20), default="S256")
+    expires_at = Column(DateTime, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
+class OAuthCode(Base):
+    __tablename__ = "oauth_codes"
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(255), unique=True, index=True, nullable=False)
+    github_login = Column(String(255), nullable=False, index=True)
+    client_id = Column(String(512), nullable=False)
+    redirect_uri = Column(Text, nullable=False)
+    state = Column(String(512), nullable=True)
+    code_challenge = Column(String(512), nullable=False)
+    code_challenge_method = Column(String(20), default="S256")
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class OAuthAccessToken(Base):
+    __tablename__ = "oauth_access_tokens"
+
+    id = Column(Integer, primary_key=True)
+    access_token = Column(String(512), unique=True, index=True, nullable=False)
+    refresh_token = Column(String(512), unique=True, index=True, nullable=True)
+    github_login = Column(String(255), nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    revoked = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    
 # ---------------------------------------------------------------------------
-# Helpers
+# OAuth helpers
 # ---------------------------------------------------------------------------
 def save_oauth_request(
     db,
@@ -146,7 +180,7 @@ def save_oauth_request(
     redirect_uri,
     state,
     code_challenge,
-    method
+    method,
 ):
     obj = OAuthRequest(
         request_id=request_id,
@@ -155,30 +189,101 @@ def save_oauth_request(
         state=state,
         code_challenge=code_challenge,
         code_challenge_method=method,
+        expires_at=datetime.utcnow() + timedelta(minutes=10),
     )
 
     db.add(obj)
-    db.commit()
+    db.flush()
+    return obj
 
 
 def get_oauth_request(db, request_id):
-    return (
+    obj = (
         db.query(OAuthRequest)
         .filter_by(request_id=request_id)
         .first()
     )
 
+    if not obj:
+        return None
+
+    if obj.expires_at < datetime.utcnow():
+        return None
+
+    return obj
+
 
 def delete_oauth_request(db, request_id):
-    db.query(OAuthRequest).filter_by(
-        request_id=request_id
-    ).delete()
+    db.query(OAuthRequest).filter_by(request_id=request_id).delete()
+    db.flush()
 
-    db.commit()
-    
-    
+
+def save_oauth_code(db, code, login, oauth_req, expires_at):
+    obj = OAuthCode(
+        code=code,
+        github_login=login,
+        client_id=oauth_req.client_id,
+        redirect_uri=oauth_req.redirect_uri,
+        state=oauth_req.state,
+        code_challenge=oauth_req.code_challenge,
+        code_challenge_method=oauth_req.code_challenge_method,
+        expires_at=expires_at,
+    )
+    db.add(obj)
+    db.flush()
+    return obj
+
+
+def consume_oauth_code(db, code, client_id, redirect_uri):
+    obj = db.query(OAuthCode).filter_by(code=code, used=False).first()
+
+    if not obj:
+        return None
+
+    if obj.expires_at < datetime.utcnow():
+        return None
+
+    if obj.client_id != client_id:
+        return None
+
+    if obj.redirect_uri != redirect_uri:
+        return None
+
+    obj.used = True
+    db.flush()
+    return obj
+
+
+def save_oauth_access_token(db, access_token, refresh_token, login, expires_at):
+    obj = OAuthAccessToken(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        github_login=login,
+        expires_at=expires_at,
+    )
+    db.add(obj)
+    db.flush()
+    return obj
+
+
+def validate_oauth_access_token(db, token):
+    obj = db.query(OAuthAccessToken).filter_by(access_token=token, revoked=False).first()
+
+    if not obj:
+        return None
+
+    if obj.expires_at < datetime.utcnow():
+        return None
+
+    return obj.github_login
+
+
 def create_tables() -> None:
     """Create all tables (idempotent)."""
+    print("=" * 50)
+    print("CREATING TABLES...")
+    print("=" * 50)
+    Base.metadata.create_all(bind=engine)
     Base.metadata.create_all(bind=engine)
 
 

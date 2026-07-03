@@ -24,12 +24,29 @@ from slowapi.errors import RateLimitExceeded
 from loguru import logger
 
 from app.config import get_settings
-from app.database import create_tables
 from app.auth import router as auth_router, verify_mcp_request
 from app.tools import mcp
 from app.user_context import set_current_login, clear_current_login
 from app.oauth_discovery import router as oauth_discovery_router
+import base64
+import hashlib
+import secrets
+from datetime import datetime, timedelta
+from urllib.parse import urlencode
 
+from fastapi import Form
+from fastapi.responses import RedirectResponse
+
+from app.database import (
+    get_db,
+    save_oauth_request,
+    consume_oauth_code,
+    save_oauth_access_token,
+)
+
+from app.database import create_tables
+
+create_tables()
 
 settings = get_settings()
 
@@ -178,6 +195,7 @@ api.mount("/mcp", mcp_app)
 @api.on_event("startup")
 def on_startup():
     try:
+        print("######## STARTUP EXECUTED ########")
         create_tables()
         logger.info("DATABASE TABLES CREATED")
     except Exception as e:
@@ -224,7 +242,10 @@ def mcp_info():
         "transport": "streamable-http",
         "endpoint": "/mcp",
         "auth_required": True,
-        "auth_methods": ["jwt_session", "personal_api_key", "shared_mcp_api_key"],
+        "auth_methods": ["oauth_bearer_token",
+                        "jwt_session",
+                        "personal_api_key",
+                        "shared_mcp_api_key",],
     }
 
 
@@ -256,18 +277,6 @@ def run_http():
         reload=(settings.app_env == "development"),
     )
 
-
-if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "stdio":
-        run_mcp_stdio()
-    else:
-        run_http()
-
-
-import secrets
-from fastapi.responses import RedirectResponse
-
-from app.database import get_db, save_oauth_request
 @api.get("/authorize")
 def authorize(
     client_id: str,
@@ -278,10 +287,10 @@ def authorize(
     code_challenge_method: str = "S256",
 ):
     if response_type != "code":
-        raise HTTPException(
-            status_code=400,
-            detail="Only authorization_code is supported"
-        )
+        raise HTTPException(status_code=400, detail="Only authorization_code is supported")
+
+    if code_challenge_method != "S256":
+        raise HTTPException(status_code=400, detail="Only S256 PKCE is supported")
 
     request_id = secrets.token_urlsafe(32)
 
@@ -296,6 +305,59 @@ def authorize(
             method=code_challenge_method,
         )
 
-    return RedirectResponse(
-        url=f"/auth/login?oauth_request={request_id}"
-    )
+    return RedirectResponse(url=f"/auth/login?{urlencode({'oauth_request': request_id})}")
+
+def verify_pkce(code_verifier: str, code_challenge: str) -> bool:
+    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+    calculated = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+    return calculated == code_challenge
+
+
+@api.post("/token")
+def token(
+    grant_type: str = Form(...),
+    code: str = Form(...),
+    redirect_uri: str = Form(...),
+    client_id: str = Form(...),
+    code_verifier: str = Form(...),
+):
+    if grant_type != "authorization_code":
+        raise HTTPException(status_code=400, detail="Unsupported grant_type")
+
+    with get_db() as db:
+        oauth_code = consume_oauth_code(
+            db=db,
+            code=code,
+            client_id=client_id,
+            redirect_uri=redirect_uri,
+        )
+
+        if not oauth_code:
+            raise HTTPException(status_code=400, detail="Invalid or expired authorization code")
+
+        if not verify_pkce(code_verifier, oauth_code.code_challenge):
+            raise HTTPException(status_code=400, detail="Invalid PKCE code_verifier")
+
+        access_token = secrets.token_urlsafe(48)
+        expires_at = datetime.utcnow() + timedelta(hours=8)
+
+        save_oauth_access_token(
+            db=db,
+            access_token=access_token,
+            refresh_token=None,
+            login=oauth_code.github_login,
+            expires_at=expires_at,
+        )
+
+    return {
+        "access_token": access_token,
+        "token_type": "Bearer",
+        "expires_in": 8 * 60 * 60,
+    }
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "stdio":
+        run_mcp_stdio()
+    else:
+        run_http()

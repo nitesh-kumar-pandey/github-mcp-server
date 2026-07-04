@@ -345,15 +345,21 @@ def get_basic_auth_client_credentials(request: Request):
         return None, None
 
 @api.post("/token")
-def token(
+async def token(
     request: Request,
-    grant_type: str = Form(...),
-    code: str = Form(...),
-    redirect_uri: str = Form(...),
+    grant_type: Optional[str] = Form(None),
+    code: Optional[str] = Form(None),
+    redirect_uri: Optional[str] = Form(None),
     client_id: Optional[str] = Form(None),
-    code_verifier: str = Form(...),
+    code_verifier: Optional[str] = Form(None),
     client_secret: Optional[str] = Form(None),
 ):
+    
+    print("========== TOKEN REQUEST ==========", flush=True)
+    print("Headers:", dict(request.headers), flush=True)
+    form = await request.form()
+    print("Form:", dict(form), flush=True)
+    print("===================================", flush=True)
     basic_client_id, basic_client_secret = get_basic_auth_client_credentials(request)
 
     if basic_client_id:

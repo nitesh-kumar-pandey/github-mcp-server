@@ -15,7 +15,7 @@ from __future__ import annotations
 import sys
 import time
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request,Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -45,6 +45,7 @@ from app.database import (
     consume_oauth_code,
     save_oauth_access_token,
     save_oauth_client,
+    get_oauth_client,
 )
 
 from app.database import create_tables
@@ -328,18 +329,53 @@ def verify_pkce(code_verifier: str, code_challenge: str) -> bool:
     return calculated == code_challenge
 
 
+def get_basic_auth_client_credentials(request: Request):
+    auth = request.headers.get("Authorization", "")
+
+    if not auth.startswith("Basic "):
+        return None, None
+
+    encoded = auth.replace("Basic ", "").strip()
+
+    try:
+        decoded = base64.b64decode(encoded).decode("utf-8")
+        client_id, client_secret = decoded.split(":", 1)
+        return client_id, client_secret
+    except Exception:
+        return None, None
+
 @api.post("/token")
 def token(
+    request: Request,
     grant_type: str = Form(...),
     code: str = Form(...),
     redirect_uri: str = Form(...),
-    client_id: str = Form(...),
+    client_id: Optional[str] = Form(None),
     code_verifier: str = Form(...),
+    client_secret: Optional[str] = Form(None),
 ):
+    basic_client_id, basic_client_secret = get_basic_auth_client_credentials(request)
+
+    if basic_client_id:
+        client_id = basic_client_id
+        client_secret = basic_client_secret
+
     if grant_type != "authorization_code":
         raise HTTPException(status_code=400, detail="Unsupported grant_type")
 
+    if not client_id:
+        raise HTTPException(status_code=400, detail="Missing client_id")
+
     with get_db() as db:
+        client = get_oauth_client(db, client_id)
+
+        if not client:
+            raise HTTPException(status_code=401, detail="Invalid client")
+
+        if client.token_endpoint_auth_method != "none":
+            if not client_secret or client.client_secret != client_secret:
+                raise HTTPException(status_code=401, detail="Invalid client_secret")
+
         oauth_code = consume_oauth_code(
             db=db,
             code=code,
@@ -369,43 +405,65 @@ def token(
         "token_type": "Bearer",
         "expires_in": 8 * 60 * 60,
     }
-
 class RegisterRequest(BaseModel):
     redirect_uris: List[str]
     client_name: Optional[str] = None
+
+    # Supported:
+    # - none (Claude/Desktop)
+    # - client_secret_post (Agentforce)
+    # - client_secret_basic (future compatibility)
     token_endpoint_auth_method: str = "none"
+
     grant_types: Optional[List[str]] = ["authorization_code"]
     response_types: Optional[List[str]] = ["code"]
 
 
 @api.post("/register")
 def register_client(req: RegisterRequest):
-    if req.token_endpoint_auth_method != "none":
+    supported_methods = {
+        "none",
+        "client_secret_post",
+        "client_secret_basic",
+    }
+
+    if req.token_endpoint_auth_method not in supported_methods:
         raise HTTPException(
             status_code=400,
-            detail="Only token_endpoint_auth_method=none is supported",
+            detail=f"Unsupported token_endpoint_auth_method. Supported: {', '.join(sorted(supported_methods))}",
         )
 
     client_id = secrets.token_urlsafe(32)
+
+    # Public clients don't get a secret.
+    client_secret = None
+
+    if req.token_endpoint_auth_method != "none":
+        client_secret = secrets.token_urlsafe(48)
 
     with get_db() as db:
         save_oauth_client(
             db=db,
             client_id=client_id,
+            client_secret=client_secret,
             client_name=req.client_name,
             redirect_uris=req.redirect_uris,
             token_endpoint_auth_method=req.token_endpoint_auth_method,
         )
 
-    return {
+    response = {
         "client_id": client_id,
         "client_id_issued_at": int(time.time()),
         "redirect_uris": req.redirect_uris,
         "grant_types": ["authorization_code"],
         "response_types": ["code"],
-        "token_endpoint_auth_method": "none",
+        "token_endpoint_auth_method": req.token_endpoint_auth_method,
     }
 
+    if client_secret:
+        response["client_secret"] = client_secret
+
+    return response
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "stdio":
         run_mcp_stdio()

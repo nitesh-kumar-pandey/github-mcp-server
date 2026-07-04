@@ -174,15 +174,24 @@ class OAuthClient(Base):
 
     id = Column(Integer, primary_key=True)
     client_id = Column(String(255), unique=True, index=True, nullable=False)
+    client_secret = Column(String(255), nullable=True)
     client_name = Column(String(512), nullable=True)
     redirect_uris = Column(Text, nullable=False)
     token_endpoint_auth_method = Column(String(50), default="none")
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
-def save_oauth_client(db, client_id, client_name, redirect_uris, token_endpoint_auth_method):
+def save_oauth_client(
+    db,
+    client_id,
+    client_secret,
+    client_name,
+    redirect_uris,
+    token_endpoint_auth_method,
+):
     obj = OAuthClient(
         client_id=client_id,
+        client_secret=client_secret,
         client_name=client_name,
         redirect_uris=",".join(redirect_uris),
         token_endpoint_auth_method=token_endpoint_auth_method,
@@ -190,6 +199,10 @@ def save_oauth_client(db, client_id, client_name, redirect_uris, token_endpoint_
     db.add(obj)
     db.flush()
     return obj
+
+
+def get_oauth_client(db, client_id):
+    return db.query(OAuthClient).filter_by(client_id=client_id).first()
     
     
 # ---------------------------------------------------------------------------

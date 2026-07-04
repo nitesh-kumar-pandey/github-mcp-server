@@ -345,7 +345,7 @@ def get_basic_auth_client_credentials(request: Request):
         return None, None
 
 @api.post("/token")
-async def token(
+def token(
     request: Request,
     grant_type: Optional[str] = Form(None),
     code: Optional[str] = Form(None),
@@ -354,20 +354,11 @@ async def token(
     code_verifier: Optional[str] = Form(None),
     client_secret: Optional[str] = Form(None),
 ):
-    
-    print("========== TOKEN REQUEST ==========", flush=True)
-    print("Headers:", dict(request.headers), flush=True)
-    form = await request.form()
-    print("Form:", dict(form), flush=True)
-    print("===================================", flush=True)
     basic_client_id, basic_client_secret = get_basic_auth_client_credentials(request)
 
     if basic_client_id:
         client_id = basic_client_id
         client_secret = basic_client_secret
-
-    if grant_type != "authorization_code":
-        raise HTTPException(status_code=400, detail="Unsupported grant_type")
 
     if not client_id:
         raise HTTPException(status_code=400, detail="Missing client_id")
@@ -381,6 +372,30 @@ async def token(
         if client.token_endpoint_auth_method != "none":
             if not client_secret or client.client_secret != client_secret:
                 raise HTTPException(status_code=401, detail="Invalid client_secret")
+
+        if grant_type == "client_credentials":
+            access_token = secrets.token_urlsafe(48)
+            expires_at = datetime.utcnow() + timedelta(hours=8)
+
+            save_oauth_access_token(
+                db=db,
+                access_token=access_token,
+                refresh_token=None,
+                login="agentforce_service",
+                expires_at=expires_at,
+            )
+
+            return {
+                "access_token": access_token,
+                "token_type": "Bearer",
+                "expires_in": 8 * 60 * 60,
+            }
+
+        if grant_type != "authorization_code":
+            raise HTTPException(status_code=400, detail="Unsupported grant_type")
+
+        if not code or not redirect_uri or not code_verifier:
+            raise HTTPException(status_code=400, detail="Missing authorization_code fields")
 
         oauth_code = consume_oauth_code(
             db=db,

@@ -205,7 +205,7 @@ https://github-mcp-server-2.onrender.com/mcp
 If Claude asks for an OAuth Client ID, use:
 
 ```
-VKmg59kQfMxcWaeoPeXuSoYWphwU_Uiq83GMBu208QE
+p3FQ-WhAuYOtGbAp-8FPPJ8Q6cCQZiUqLR8xmTK9QTs
 ```
 
 This is the public client ID for the GitHub MCP Server.

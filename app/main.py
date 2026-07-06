@@ -143,48 +143,40 @@ async def log_requests(request: Request, call_next):
 # explicit `login` argument: API_KEY -> GitHub Login -> tool execution.
 # ---------------------------------------------------------------------------
 
+from fastapi.responses import JSONResponse
+
 @api.middleware("http")
 async def mcp_key_middleware(request: Request, call_next):
     if request.url.path == "/mcp" or request.url.path.startswith("/mcp/"):
-
         auth_header = request.headers.get("Authorization")
 
-        print(
-            f"MCP AUTH HEADER: {auth_header}",
-            flush=True,
-        )
-
-        # 👇 ADD THESE LINES HERE
-        print(
-            f"AGENTFORCE_NO_AUTH={getattr(settings, 'agentforce_no_auth', None)} "
-            f"GITHUB_TOKEN_SET={bool(settings.github_token)}",
-            flush=True,
-        )
-
-        # Agentforce No Authentication mode
         if (
             not auth_header
             and getattr(settings, "agentforce_no_auth", False)
             and settings.github_token
         ):
-            print(
-                "MCP AGENTFORCE NO-AUTH MODE: using server GITHUB_TOKEN",
-                flush=True,
-            )
-
             set_current_login(None)
-
             try:
-                response = await call_next(request)
+                return await call_next(request)
             finally:
                 clear_current_login()
-
-            return response
 
         try:
             login = verify_mcp_request(request)
         except Exception as exc:
-            ...
+            logger.exception("MCP auth failed")
+            return JSONResponse(
+                {"detail": "Unauthorized"},
+                status_code=401,
+            )
+
+        set_current_login(login)
+        try:
+            return await call_next(request)
+        finally:
+            clear_current_login()
+
+    return await call_next(request)
 
 # ---------------------------------------------------------------------------
 # Routers

@@ -147,18 +147,25 @@ async def log_requests(request: Request, call_next):
 async def mcp_key_middleware(request: Request, call_next):
     if request.url.path == "/mcp" or request.url.path.startswith("/mcp/"):
 
-        print(
-            f"MCP AUTH HEADER: {request.headers.get('Authorization')}",
-            flush=True
-        )
-
         auth_header = request.headers.get("Authorization")
 
+        print(
+            f"MCP AUTH HEADER: {auth_header}",
+            flush=True,
+        )
+
         # Agentforce No Authentication mode
-        # Allows Salesforce to connect without OAuth/API key.
-        # GitHub access is still handled by GITHUB_TOKEN inside resolve_token().
-        if not auth_header and settings.github_token:
-            print("MCP AGENTFORCE NO-AUTH MODE: using server GITHUB_TOKEN", flush=True)
+        # Only enabled when AGENTFORCE_NO_AUTH=true and GITHUB_TOKEN exists.
+        # Claude/ChatGPT requests with Authorization headers still use normal auth.
+        if (
+            not auth_header
+            and getattr(settings, "agentforce_no_auth", False)
+            and settings.github_token
+        ):
+            print(
+                "MCP AGENTFORCE NO-AUTH MODE: using server GITHUB_TOKEN",
+                flush=True,
+            )
 
             set_current_login(None)
 
@@ -202,7 +209,6 @@ async def mcp_key_middleware(request: Request, call_next):
         return response
 
     return await call_next(request)
-
 
 # ---------------------------------------------------------------------------
 # Routers
@@ -274,13 +280,15 @@ def mcp_info():
         "version": settings.mcp_server_version,
         "transport": "streamable-http",
         "endpoint": "/mcp",
-        "auth_required": True,
-        "auth_methods": ["oauth_bearer_token",
-                        "jwt_session",
-                        "personal_api_key",
-                        "shared_mcp_api_key",],
+        "auth_required": False,
+        "auth_methods": [
+            "none_for_agentforce_with_server_github_token",
+            "oauth_bearer_token",
+            "jwt_session",
+            "personal_api_key",
+            "shared_mcp_api_key",
+        ],
     }
-
 
 @api.get("/tools", tags=["mcp"])
 async def list_tools():

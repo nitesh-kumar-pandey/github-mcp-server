@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     # MCP
     mcp_server_name: str = "github-mcp-server"
     mcp_server_version: str = "2.0.0"
+    agentforce_no_auth: bool = False
 
     # Redis
     redis_url: str = ""

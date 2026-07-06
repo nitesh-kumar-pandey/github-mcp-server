@@ -606,9 +606,18 @@ def list_discussions(repo: str) -> str:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
-def whoami() -> str:
+def whoami(context: str = "") -> str:
     """
     Return profile information about the currently authenticated GitHub user.
+
+    Args:
+        context: Optional context for Agentforce compatibility. Leave empty.
+                 ChatGPT, Claude, and other MCP clients can omit this argument.
+
+    Note:
+        The context argument is intentionally unused. It exists because some
+        Agentforce action validators require every tool to expose at least one
+        input parameter, even when the underlying tool does not need one.
     """
     token = resolve_token()
     user = gh.get_authenticated_user(token)

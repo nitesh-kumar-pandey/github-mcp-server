@@ -152,6 +152,23 @@ async def mcp_key_middleware(request: Request, call_next):
             flush=True
         )
 
+        auth_header = request.headers.get("Authorization")
+
+        # Agentforce No Authentication mode
+        # Allows Salesforce to connect without OAuth/API key.
+        # GitHub access is still handled by GITHUB_TOKEN inside resolve_token().
+        if not auth_header and settings.github_token:
+            print("MCP AGENTFORCE NO-AUTH MODE: using server GITHUB_TOKEN", flush=True)
+
+            set_current_login(None)
+
+            try:
+                response = await call_next(request)
+            finally:
+                clear_current_login()
+
+            return response
+
         try:
             login = verify_mcp_request(request)
         except Exception as exc:

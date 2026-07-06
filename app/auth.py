@@ -391,7 +391,9 @@ def get_user_token(db, login: str) -> str:
 def resolve_token(login: str | None = None) -> str:
     if login:
         with get_db() as db:
-            return get_user_token(db, login)
+            token = get_user_token(db, login)
+            if token:
+                return token
 
     from app.user_context import get_current_login as get_ctx_login
 
@@ -399,16 +401,19 @@ def resolve_token(login: str | None = None) -> str:
 
     if ctx_login:
         with get_db() as db:
-            return get_user_token(db, ctx_login)
+            token = get_user_token(db, ctx_login)
+            if token:
+                return token
 
+    # Agentforce / non-interactive MCP clients fallback
     if settings.github_token:
         return settings.github_token
 
     raise RuntimeError(
         "No GitHub token available. Authenticate via /auth/login, pass a personal API key, or set GITHUB_TOKEN in .env"
     )
-
-
+    
+    
 @router.get("/debug-token")
 def debug_token(login: str):
     with get_db() as db:

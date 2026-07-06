@@ -154,9 +154,14 @@ async def mcp_key_middleware(request: Request, call_next):
             flush=True,
         )
 
+        # 👇 ADD THESE LINES HERE
+        print(
+            f"AGENTFORCE_NO_AUTH={getattr(settings, 'agentforce_no_auth', None)} "
+            f"GITHUB_TOKEN_SET={bool(settings.github_token)}",
+            flush=True,
+        )
+
         # Agentforce No Authentication mode
-        # Only enabled when AGENTFORCE_NO_AUTH=true and GITHUB_TOKEN exists.
-        # Claude/ChatGPT requests with Authorization headers still use normal auth.
         if (
             not auth_header
             and getattr(settings, "agentforce_no_auth", False)
@@ -179,36 +184,7 @@ async def mcp_key_middleware(request: Request, call_next):
         try:
             login = verify_mcp_request(request)
         except Exception as exc:
-            status = getattr(exc, "status_code", 401)
-            detail = getattr(exc, "detail", str(exc))
-
-            print(f"MCP AUTH FAILED: {detail}", flush=True)
-
-            headers = {}
-
-            if status == 401:
-                headers["WWW-Authenticate"] = (
-                    'Bearer resource_metadata="https://github-mcp-server-2.onrender.com/.well-known/oauth-protected-resource"'
-                )
-
-            return JSONResponse(
-                status_code=status,
-                content={"detail": detail},
-                headers=headers,
-            )
-
-        print(f"MCP LOGIN: {login}", flush=True)
-
-        set_current_login(login)
-
-        try:
-            response = await call_next(request)
-        finally:
-            clear_current_login()
-
-        return response
-
-    return await call_next(request)
+            ...
 
 # ---------------------------------------------------------------------------
 # Routers

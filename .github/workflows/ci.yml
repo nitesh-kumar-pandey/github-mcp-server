@@ -35,4 +35,4 @@ jobs:
           ENCRYPTION_KEY: ci-test-encryption-key
           GITHUB_CLIENT_ID: ci-dummy-client-id
           GITHUB_CLIENT_SECRET: ci-dummy-client-secret
-        run: pytest tests/test_smoke.py -v
+        run: python -m pytest tests/test_smoke.py -v

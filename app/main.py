@@ -84,7 +84,7 @@ mcp_app = mcp.http_app(path="/", transport="streamable-http")
 api = FastAPI(
     title="GitHub MCP Server",
     description="""
-## GitHub MCP Server v2
+## GitHub MCP Server v3
 
 A production-ready MCP server exposing GitHub operations as AI-callable tools.
 
@@ -243,19 +243,23 @@ def health():
 
 @api.get("/mcp-info")
 def mcp_info():
+    no_auth = bool(getattr(settings, "agentforce_no_auth", False) and settings.github_token)
+    auth_methods = [
+        "oauth_bearer_token",
+        "jwt_session",
+        "personal_api_key",
+        "shared_mcp_api_key",
+    ]
+    if no_auth:
+        auth_methods.insert(0, "none_for_agentforce_with_server_github_token")
+
     return {
         "name": settings.mcp_server_name,
         "version": settings.mcp_server_version,
         "transport": "streamable-http",
         "endpoint": "/mcp",
-        "auth_required": False,
-        "auth_methods": [
-            "none_for_agentforce_with_server_github_token",
-            "oauth_bearer_token",
-            "jwt_session",
-            "personal_api_key",
-            "shared_mcp_api_key",
-        ],
+        "auth_required": not no_auth,
+        "auth_methods": auth_methods,
     }
 
 @api.get("/tools", tags=["mcp"])

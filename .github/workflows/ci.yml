@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  smoke-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest httpx
+
+      - name: Run smoke tests
+        env:
+          APP_ENV: development
+          DATABASE_URL: sqlite:///./test_github_mcp.db
+          AGENTFORCE_NO_AUTH: "False"
+          JWT_SECRET_KEY: ci-test-jwt-secret
+          ENCRYPTION_KEY: ci-test-encryption-key
+          GITHUB_CLIENT_ID: ci-dummy-client-id
+          GITHUB_CLIENT_SECRET: ci-dummy-client-secret
+        run: pytest tests/test_smoke.py -v

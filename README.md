@@ -16,6 +16,8 @@ This server allows **Claude Web** and **Claude Desktop** to securely access GitH
   <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6E40C9" alt="MCP Streamable HTTP">
   <img src="https://img.shields.io/badge/OAuth%202.1-PKCE%20S256-0A7E3A" alt="OAuth 2.1 PKCE">
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License">
+   <img src="https://github.com/nitesh-kumar-pandey/github-mcp-server/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI Status">
+
 </p>
 
 
@@ -68,7 +70,7 @@ Each user authenticates with **their own GitHub account**. Your repositories rem
 The live remote server is hosted on Render at:
 
 ```text
-[https://github-mcp-server-2.onrender.com/mcp](https://github-mcp-server-2.onrender.com/mcp)
+https://github-mcp-server-2.onrender.com/mcp
 ```
 
 > **Note:** Render free-tier instances spin down when idle, so the first request after inactivity typically takes ~30–50 seconds to wake up.
@@ -91,7 +93,7 @@ Add the following to your `claude_desktop_config.json`:
       "args": [
         "-y",
         "mcp-remote",
-        "[https://github-mcp-server-2.onrender.com/mcp](https://github-mcp-server-2.onrender.com/mcp)"
+        "https://github-mcp-server-2.onrender.com/mcp"
       ]
     }
   }
@@ -178,7 +180,7 @@ Interactive OpenAPI documentation is available locally at `http://localhost:8000
 ### 1. Clone and install
 
 ```bash
-git clone [https://github.com/nitesh-kumar-pandey/github-mcp-server.git](https://github.com/nitesh-kumar-pandey/github-mcp-server.git)
+git clone https://github.com/nitesh-kumar-pandey/github-mcp-server.git
 cd github-mcp-server
 
 python -m venv .venv
@@ -235,11 +237,24 @@ uvicorn app.main:api --reload
 - HTTPS-only production cookies
 - Users can only access repositories their GitHub account already has permission to view
 
+### Key Rotation (`ENCRYPTION_KEY`)
+GitHub access tokens are encrypted at rest using `ENCRYPTION_KEY`. If you rotate it in production, previously stored tokens will no longer decrypt—users will need to re-authenticate via GitHub OAuth (or run a migration script to re-encrypt them).
+
 ---
 
 ## Deployment
 
 Recommended platforms: **Render**, **Railway**, **Fly.io**, **Azure**, **AWS**.
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/nitesh-kumar-pandey/github-mcp-server)
+
+
+---
+## Contributing
+
+Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, testing (`python -m pytest tests/test_smoke.py -v`), and PR guidelines.
+
+For AI coding agents working on this repository, see [AGENTS.md](AGENTS.md).
 
 ---
 

@@ -11,10 +11,13 @@ A production-ready **Remote MCP (Model Context Protocol) Server** for GitHub wit
 This server allows **Claude Web** and **Claude Desktop** to securely access GitHub repositories using **each user's own GitHub account**—no shared Personal Access Token required.
 
 <p>
-  <a href="https://github.com/nitesh-kumar-pandey/github-mcp-server/blob/main/LICENSE"><img src="https://img.shields.io/github/license/nitesh-kumar-pandey/github-mcp-server" alt="MIT License"></a>
-  <a href="https://github.com/nitesh-kumar-pandey/github-mcp-server/releases"><img src="https://img.shields.io/github/v/release/nitesh-kumar-pandey/github-mcp-server?display_name=tag" alt="Latest release"></a>
-  <a href="https://github.com/nitesh-kumar-pandey/github-mcp-server/stargazers"><img src="https://img.shields.io/github/stars/nitesh-kumar-pandey/github-mcp-server" alt="GitHub stars"></a>
+  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6E40C9" alt="MCP Streamable HTTP">
+  <img src="https://img.shields.io/badge/OAuth%202.1-PKCE%20S256-0A7E3A" alt="OAuth 2.1 PKCE">
+  <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License">
 </p>
+
 
 ---
 
